@@ -1,0 +1,315 @@
+// InternTrack – schéma Prisma (MongoDB)
+// Particularités MongoDB : identifiants ObjectId, pas de clé primaire composite (on utilise @@unique),
+// pas de « prisma migrate » : on synchronise avec « npx prisma db push ».
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+enum Role {
+  STUDENT
+  COMPANY
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum OfferType {
+  SUMMER
+  PFE
+  INITIATION
+}
+
+enum OfferStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  EXPIRED
+  REMOVED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  INTERVIEW
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum InterviewMode {
+  ONLINE
+  ONSITE
+}
+
+enum InterviewStatus {
+  PLANNED
+  CONFIRMED
+  RESCHEDULE_REQUESTED
+  RESCHEDULED
+  CANCELLED
+  DONE
+}
+
+enum NotificationType {
+  APPLICATION_RECEIVED
+  APPLICATION_STATUS_CHANGED
+  INTERVIEW_PLANNED
+  INTERVIEW_UPDATED
+  INTERVIEW_REMINDER
+  COMPANY_VERIFICATION
+  OFFER_REMOVED
+  OFFER_EXPIRED
+}
+
+// ───────────────────────────── Comptes ─────────────────────────────
+model User {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  student       StudentProfile?
+  company       Company?
+  notifications Notification[]
+  statusChanges ApplicationStatusHistory[]
+  auditLogs     AuditLog[]
+}
+
+model StudentProfile {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @unique @db.ObjectId
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstName     String
+  lastName      String
+  institution   String?
+  major         String?
+  studyLevel    String?
+  githubUrl     String?
+  linkedinUrl   String?
+  availableFrom DateTime?
+
+  skills       StudentSkill[]
+  cvs          CV[]
+  applications Application[]
+  favorites    Favorite[]
+  reviews      Review[]
+}
+
+model Company {
+  id                 String             @id @default(auto()) @map("_id") @db.ObjectId
+  userId             String             @unique @db.ObjectId
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  sector             String?
+  size               String?
+  website            String?
+  location           String?
+  description        String?
+  verificationStatus VerificationStatus @default(PENDING)
+  verificationNote   String?
+
+  offers  InternshipOffer[]
+  reviews Review[]
+}
+
+// ───────────────────────────── Compétences ─────────────────────────────
+model Skill {
+  id       String  @id @default(auto()) @map("_id") @db.ObjectId
+  name     String  @unique
+  category String?
+
+  studentSkills StudentSkill[]
+  offerSkills   OfferSkill[]
+}
+
+model StudentSkill {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  studentId String @db.ObjectId
+  skillId   String @db.ObjectId
+  level     Int    @default(1) // 1 = débutant, 2 = intermédiaire, 3 = avancé
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  skill   Skill          @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, skillId])
+}
+
+// ───────────────────────────── Offres ─────────────────────────────
+model InternshipOffer {
+  id            String      @id @default(auto()) @map("_id") @db.ObjectId
+  companyId     String @db.ObjectId
+  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title         String
+  description   String
+  type          OfferType
+  domain        String
+  durationWeeks Int
+  location      String
+  isRemote      Boolean     @default(false)
+  positions     Int         @default(1)
+  deadline      DateTime
+  status        OfferStatus @default(DRAFT)
+  removalReason String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  publishedAt   DateTime?
+
+  skills       OfferSkill[]
+  applications Application[]
+  favorites    Favorite[]
+
+  @@index([status, deadline])
+  @@index([companyId])
+}
+
+model OfferSkill {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  offerId    String @db.ObjectId
+  skillId    String @db.ObjectId
+  isRequired Boolean @default(true)
+  minLevel   Int     @default(1)
+
+  offer InternshipOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  skill Skill           @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([offerId, skillId])
+}
+
+// ───────────────────────────── CV ─────────────────────────────
+model CV {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  studentId    String @db.ObjectId
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  originalName String
+  storedName   String   @unique // nom UUID du fichier sur le disque
+  sizeBytes    Int
+  isDefault    Boolean  @default(false)
+  isArchived   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  applications Application[]
+
+  @@index([studentId])
+}
+
+// ───────────────────────────── Candidatures ─────────────────────────────
+model Application {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  studentId       String @db.ObjectId
+  student         StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  offerId         String @db.ObjectId
+  offer           InternshipOffer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  cvId            String @db.ObjectId
+  cv              CV                @relation(fields: [cvId], references: [id])
+  coverLetter     String?
+  status          ApplicationStatus @default(SUBMITTED)
+  rejectionReason String?
+  matchScore      Int?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  history    ApplicationStatusHistory[]
+  interviews Interview[]
+
+  @@unique([studentId, offerId]) // RG03 : une seule candidature par offre
+  @@index([status])
+  @@index([offerId])
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(auto()) @map("_id") @db.ObjectId
+  applicationId String @db.ObjectId
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  changedById   String @db.ObjectId
+  changedBy     User               @relation(fields: [changedById], references: [id])
+  note          String?
+  createdAt     DateTime           @default(now())
+
+  @@index([applicationId])
+}
+
+model Favorite {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+  studentId String @db.ObjectId
+  offerId   String @db.ObjectId
+  createdAt DateTime @default(now())
+
+  student StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  offer   InternshipOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, offerId])
+}
+
+// ───────────────────────────── Entretiens ─────────────────────────────
+model Interview {
+  id             String          @id @default(auto()) @map("_id") @db.ObjectId
+  applicationId  String @db.ObjectId
+  application    Application     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  scheduledAt    DateTime
+  durationMin    Int             @default(30)
+  mode           InterviewMode
+  locationOrLink String?
+  status         InterviewStatus @default(PLANNED)
+  reminderSentAt DateTime? // rend la tâche de rappel idempotente
+  createdAt      DateTime        @default(now())
+
+  @@index([scheduledAt])
+  @@index([applicationId])
+}
+
+// ───────────────────────────── Divers ─────────────────────────────
+model Notification {
+  id        String           @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String @db.ObjectId
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId     String? @db.ObjectId
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String @db.ObjectId
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+}
+
+// Could : avis d'un étudiant sur une entreprise après un stage
+model Review {
+  id        String         @id @default(auto()) @map("_id") @db.ObjectId
+  studentId String @db.ObjectId
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  companyId String @db.ObjectId
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rating    Int
+  comment   String?
+  createdAt DateTime       @default(now())
+
+  @@unique([studentId, companyId])
+}

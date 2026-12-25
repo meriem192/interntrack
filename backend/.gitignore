@@ -1,0 +1,19 @@
+# dépendances et build
+node_modules/
+dist/
+
+# secrets : ne jamais commiter
+.env
+.env.*
+!.env.example
+
+# fichiers téléversés (CV) : jamais dans Git
+uploads/
+
+# divers
+coverage/
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
