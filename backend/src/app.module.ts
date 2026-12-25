@@ -24,6 +24,7 @@ import { StatsModule } from './stats/stats.module';
 import { StudentsModule } from './students/students.module';
 import { TasksModule } from './tasks/tasks.module';
 import { UsersModule } from './users/users.module';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 
 @Module({
   imports: [
@@ -55,6 +56,8 @@ import { UsersModule } from './users/users.module';
     // TODO US-01 (Meriem) : une fois JwtStrategy créée, activer la protection globale par JWT :
     //   import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
     //   { provide: APP_GUARD, useClass: JwtAuthGuard },   // à placer AVANT RolesGuard
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: PrismaExceptionFilter },
   ],

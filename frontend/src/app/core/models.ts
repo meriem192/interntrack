@@ -13,6 +13,11 @@ export interface AuthResponse {
   accessToken: string;
 }
 
+// Le backend n'accepte que les champs utiles à chaque rôle (forbidNonWhitelisted).
+export type RegisterPayload =
+  | { role: 'STUDENT'; email: string; password: string; firstName: string; lastName: string }
+  | { role: 'COMPANY'; email: string; password: string; companyName: string };
+
 export type ApplicationStatus =
   | 'SUBMITTED'
   | 'UNDER_REVIEW'

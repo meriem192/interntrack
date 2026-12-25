@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard } from './core/auth.guard';
+import { authGuard, guestGuard } from './core/auth.guard';
 import { Layout } from './layout/layout';
 
 export const routes: Routes = [
@@ -10,8 +10,8 @@ export const routes: Routes = [
       // Public
       { path: '', pathMatch: 'full', loadComponent: () => import('./pages/public/home.page').then((m) => m.HomePage) },
       { path: 'offers/:id', loadComponent: () => import('./pages/public/offer-detail.page').then((m) => m.OfferDetailPage) },
-      { path: 'login', loadComponent: () => import('./pages/public/login.page').then((m) => m.LoginPage) },
-      { path: 'register', loadComponent: () => import('./pages/public/register.page').then((m) => m.RegisterPage) },
+      { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./pages/public/login.page').then((m) => m.LoginPage) },
+      { path: 'register', canActivate: [guestGuard], loadComponent: () => import('./pages/public/register.page').then((m) => m.RegisterPage) },
       { path: 'status', loadComponent: () => import('./pages/public/status.page').then((m) => m.StatusPage) },
 
       // Tous les utilisateurs connectés
